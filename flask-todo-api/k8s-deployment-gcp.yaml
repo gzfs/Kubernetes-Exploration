@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flask-todo-api-gcp
+  labels:
+    app: flask-todo-api
+    cloud: gcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: flask-todo-api
+      cloud: gcp
+  template:
+    metadata:
+      labels:
+        app: flask-todo-api
+        cloud: gcp
+    spec:
+      containers:
+        - name: flask-todo-api
+          image: flask-todo-api:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 5000
+          env:
+            # OpenTelemetry Configuration
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://signoz-otel-collector:4317"
+            - name: OTEL_SERVICE_NAME
+              value: "flask-todo-api"
+
+            # Service Identification
+            - name: SERVICE_VERSION
+              value: "1.0.0"
+
+            # Cloud Provider Identification - GCP
+            - name: CLOUD_PROVIDER
+              value: "gcp"
+            - name: CLOUD_REGION
+              value: "europe-west1"
+            - name: CLOUD_ZONE
+              value: "europe-west1-b"
+
+            # Kubernetes Identification
+            - name: K8S_CLUSTER_NAME
+              value: "gke-prod-europe"
+            - name: K8S_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+
+            # Deployment Environment
+            - name: DEPLOYMENT_ENV
+              value: "production"
+
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flask-todo-api-gcp
+spec:
+  selector:
+    app: flask-todo-api
+    cloud: gcp
+  ports:
+    - protocol: TCP
+      port: 5000
+      targetPort: 5000
+  type: ClusterIP
